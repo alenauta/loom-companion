@@ -10,7 +10,7 @@ jobs:
     name: LoomKit on macOS
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Show compiler errors and test failures as annotations
         run: echo "::add-matcher::.github/swift-matcher.json"
       - run: swift --version
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Show compiler errors and test failures as annotations
         run: echo "::add-matcher::.github/swift-matcher.json"
       - name: Build
@@ -36,8 +36,8 @@ jobs:
     name: Fixtures match upstream
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - name: Upstream at the pinned commit

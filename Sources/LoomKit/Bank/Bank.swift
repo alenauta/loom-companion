@@ -293,35 +293,58 @@ public enum Bank {
     public static func samples(in img: [UInt8]) -> [BankSample] {
         guard let h = parseHeader(Array(img.prefix(BankLayout.headerSize))) else { return [] }
         let blk = h.version == 2 ? BankLayout.blockV2 : BankLayout.block
-        func slice(_ from: Int, _ n: Int) -> [UInt8] {
-            let lo = min(max(0, from), img.count), hi = min(img.count, max(lo, from + n))
-            return Array(img[lo..<hi])
+        var out: [BankSample] = []
+        for e in h.entries { out.append(sample(e, in: img, block: blk)) }
+        return out
+    }
+
+    /// Bytes of the image, clamped to it.
+    static func slice(_ img: [UInt8], _ from: Int, _ n: Int) -> [UInt8] {
+        let lo = min(max(0, from), img.count)
+        let hi = min(img.count, max(lo, from + n))
+        return Array(img[lo..<hi])
+    }
+
+    /// One entry's sample, as stored.
+    static func sample(_ e: BankEntry, in img: [UInt8], block blk: Int) -> BankSample {
+        if e.flags & BankLayout.flagWavetable != 0 {
+            let frames = slice(img, e.adpcmOffset, e.count)
+            return BankSample(name: e.name, audio: .wavetable(frames), root: 60, bars: 0,
+                              rate: BankLayout.wavetableRate, flags: e.flags)
         }
-        return h.entries.map { e -> BankSample in
-            if e.flags & BankLayout.flagWavetable != 0 {
-                return BankSample(name: e.name, audio: .wavetable(slice(e.adpcmOffset, e.count)), root: 60, bars: 0,
-                                  rate: BankLayout.wavetableRate, flags: e.flags)
+        let blocks = (e.count + blk - 1) / blk
+        var ckb = slice(img, e.checkpointOffset, blocks * 4)
+        if blk != BankLayout.block {                       // (version 2: every other checkpoint, none lost)
+            let step = BankLayout.block / blk
+            let kept = (e.count + BankLayout.block - 1) / BankLayout.block
+            var thinned = [UInt8](repeating: 0, count: kept * 4)
+            for i in 0..<kept {
+                let from = i * step * 4
+                if from + 4 > ckb.count { break }
+                for j in 0..<4 { thinned[i * 4 + j] = ckb[from + j] }
             }
-            var ckb = slice(e.checkpointOffset, (e.count + blk - 1) / blk * 4)
-            if blk != BankLayout.block {
-                let step = BankLayout.block / blk
-                var out = [UInt8](repeating: 0, count: (e.count + BankLayout.block - 1) / BankLayout.block * 4)
-                for i in 0..<(out.count / 4) where i * step * 4 + 4 <= ckb.count {
-                    out.replaceSubrange((i * 4)..<(i * 4 + 4), with: ckb[(i * step * 4)..<(i * step * 4 + 4)])
-                }
-                ckb = out
-            }
-            let at = e.checkpointOffset - Cuts.bytes(e.cutCount)
-            var cuts: [Int]?
-            if blk == BankLayout.block, (2...Cuts.maxCount).contains(e.cutCount), at >= BankLayout.headerSize,
-               BankLayout.regionOf(at) == BankLayout.regionOf(e.checkpointOffset), at + 2 * e.cutCount <= img.count {
-                let c = (0..<e.cutCount).map { k in Int(img[at + 2 * k]) | Int(img[at + 2 * k + 1]) << 8 }
-                cuts = Cuts.valid(c, n: e.count) ? c : nil
-            }
-            return BankSample(name: e.name, audio: .stored(checkpoints: ckb, adpcm: slice(e.adpcmOffset, (e.count + 1) >> 1),
-                                                           count: e.count),
-                              root: e.root, loop: e.loopEnd > e.loopStart ? SampleLoop(e.loopStart, e.loopEnd) : nil,
-                              bars: e.bars, rate: e.rate, flags: e.flags, cuts: cuts)
+            ckb = thinned
         }
+        let adpcm = slice(img, e.adpcmOffset, (e.count + 1) >> 1)
+        let loop: SampleLoop? = e.loopEnd > e.loopStart ? SampleLoop(e.loopStart, e.loopEnd) : nil
+        return BankSample(name: e.name, audio: .stored(checkpoints: ckb, adpcm: adpcm, count: e.count),
+                          root: e.root, loop: loop, bars: e.bars, rate: e.rate, flags: e.flags,
+                          cuts: storedCuts(e, in: img, block: blk))
+    }
+
+    /// An entry's own slice points, if the firmware would take them (`dsp/sample.c` cuts_ok): a version 3 bank,
+    /// 2..32 valid points, in the checkpoints' window.
+    static func storedCuts(_ e: BankEntry, in img: [UInt8], block blk: Int) -> [Int]? {
+        let at = e.checkpointOffset - Cuts.bytes(e.cutCount)
+        guard blk == BankLayout.block, e.cutCount >= 2, e.cutCount <= Cuts.maxCount, at >= BankLayout.headerSize,
+              BankLayout.regionOf(at) == BankLayout.regionOf(e.checkpointOffset),
+              at + 2 * e.cutCount <= img.count else { return nil }
+        var c: [Int] = []
+        for k in 0..<e.cutCount {
+            let lo = Int(img[at + 2 * k])
+            let hi = Int(img[at + 2 * k + 1])
+            c.append(lo | hi << 8)
+        }
+        return Cuts.valid(c, n: e.count) ? c : nil
     }
 }

@@ -12,8 +12,7 @@ public enum SampleNames {
         return String((trimmed.isEmpty ? "sample" : trimmed).prefix(BankLayout.nameLength - 1))
     }
 
-    // (immutable once made; NSRegularExpression isn't marked Sendable on every platform)
-    nonisolated(unsafe) private static let noteRegex = try! NSRegularExpression(pattern: "(?<![A-Za-z])([A-G])([#b]?)(-?\\d)(?!\\d)")
+    private static let noteRegex = try! NSRegularExpression(pattern: "(?<![A-Za-z])([A-G])([#b]?)(-?\\d)(?!\\d)")
 
     /// `sampleio.note_from_name`: "C4" / "F#3" / "Bb2" in a name (C4 = 60), else `default`.
     public static func noteFromName(_ name: String, default def: Int = 60) -> Int {

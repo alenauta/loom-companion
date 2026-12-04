@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MPL-2.0
+// Recording from an audio input (the phone's mic, a USB interface, or the FM-1's own USB audio): takes on demand,
+// and a running tape of the last seconds.
+import { Ring, concat, peak, pickChannel } from "./dsp.js";
+
+/**
+ * The audio inputs the browser offers (their names show once the microphone is allowed).
+ * @return {Promise<Array<{id: string, label: string}>>} The inputs.
+ */
+export async function audioInputs() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+  const all = await navigator.mediaDevices.enumerateDevices();
+  return all.filter((d) => d.kind === "audioinput").map((d, i) => ({ id: d.deviceId, label: d.label || `Input ${i + 1}` }));
+}
+
+/** One open input: its level, a tape of the last seconds, and takes. */
+export class Recorder {
+  /**
+   * @param {{keepSeconds?: number, onLevel?: function(number): void}=} opts The tape's length and a level callback.
+   */
+  constructor({ keepSeconds = 30, onLevel = () => {} } = {}) {
+    this.keepSeconds = keepSeconds;
+    this.onLevel = onLevel;
+    this.ctx = null;
+    this.stream = null;
+    this.ring = null;
+    this.blocks = null;
+    this.pick = "mix";
+    this.channels = 0;
+  }
+
+  /** @return {boolean} Whether an input is open. */
+  get isOpen() { return !!this.ctx; }
+
+  /** @return {boolean} Whether a take is being recorded. */
+  get isRecording() { return !!this.blocks; }
+
+  /** @return {number} The sample rate of what it records. */
+  get rate() { return this.ctx ? this.ctx.sampleRate : 0; }
+
+  /** @return {number} Seconds the tape holds now. */
+  get tapeSeconds() { return this.ring ? this.ring.filled / this.rate : 0; }
+
+  /**
+   * Opens an input (call from a tap: browsers start audio only then).
+   * @param {string=} deviceId The input's id, or "" for the default one.
+   * @return {Promise<void>} Done; throws when the input is refused.
+   */
+  async open(deviceId = "") {
+    this.close();
+    const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
+    if (deviceId) audio.deviceId = { exact: deviceId };
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio });
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new Ctx({ latencyHint: "interactive" });
+    await this.ctx.resume();
+    const src = this.ctx.createMediaStreamSource(this.stream);
+    const settings = this.stream.getAudioTracks()[0]?.getSettings?.() || {};
+    this.channels = Math.max(1, settings.channelCount || src.channelCount || 1);
+    this.ring = new Ring(Math.round(this.keepSeconds * this.ctx.sampleRate));
+    const sink = this.ctx.createGain();
+    sink.gain.value = 0;                              // (the graph runs only when it reaches the output: silently)
+    sink.connect(this.ctx.destination);
+    if (this.ctx.audioWorklet) {
+      await this.ctx.audioWorklet.addModule(new URL("./capture-worklet.js", import.meta.url));
+      const node = new AudioWorkletNode(this.ctx, "loom-capture", {
+        numberOfInputs: 1, numberOfOutputs: 1, channelCount: this.channels, channelCountMode: "explicit",
+        channelInterpretation: "discrete",
+      });
+      node.port.onmessage = (ev) => this.take(ev.data);
+      src.connect(node).connect(sink);
+      this.node = node;
+    } else {                                          // (older WebKit: no worklets)
+      const node = this.ctx.createScriptProcessor(4096, this.channels, 1);
+      node.onaudioprocess = (ev) => {
+        const b = ev.inputBuffer, chs = [];
+        for (let c = 0; c < b.numberOfChannels; c++) chs.push(b.getChannelData(c).slice());
+        this.take(chs);
+      };
+      src.connect(node).connect(sink);
+      this.node = node;
+    }
+    this.src = src;
+  }
+
+  /**
+   * A block from the input: into the tape, the take if one is running, and the level meter.
+   * @param {Float32Array[]} chs The block's channels.
+   */
+  take(chs) {
+    const mono = pickChannel(chs, this.pick);
+    this.ring.push(mono);
+    if (this.blocks) this.blocks.push(mono);
+    this.onLevel(peak(mono));
+  }
+
+  /** Starts a take. */
+  start() { this.blocks = []; }
+
+  /**
+   * Ends the take.
+   * @return {Float32Array} Its samples (mono, at `rate`).
+   */
+  stop() {
+    const x = concat(this.blocks || []);
+    this.blocks = null;
+    return x;
+  }
+
+  /**
+   * The tape's last seconds.
+   * @param {number} seconds How many.
+   * @return {Float32Array} The samples (as many as it has).
+   */
+  grab(seconds) { return this.ring ? this.ring.last(Math.round(seconds * this.rate)) : new Float32Array(0); }
+
+  /** Closes the input. */
+  close() {
+    if (this.stream) for (const t of this.stream.getTracks()) t.stop();
+    if (this.ctx) this.ctx.close();
+    this.stream = this.ctx = this.node = this.src = this.ring = this.blocks = null;
+    this.channels = 0;
+  }
+}

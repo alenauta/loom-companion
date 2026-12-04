@@ -1,0 +1,128 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16130f">
+<title>LOOM-8 Companion</title>
+<meta name="description" content="Record a sound, trim it and send it to the sample bank of an M-VAVE FM-1 running LOOM-8.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>LOOM-8 Companion</h1>
+  <span id="link" class="pill">FM-1 not connected</span>
+</header>
+
+<nav role="tablist">
+  <button role="tab" id="tab-record" aria-controls="record" aria-selected="true">Record</button>
+  <button role="tab" id="tab-takes" aria-controls="takes" aria-selected="false">Takes <span id="ntakes"></span></button>
+  <button role="tab" id="tab-fm1" aria-controls="fm1" aria-selected="false">FM-1</button>
+</nav>
+
+<p id="status" role="status" aria-live="polite"></p>
+<p id="alert" role="alert"></p>
+
+<main>
+  <section id="record" role="tabpanel" aria-labelledby="tab-record">
+    <div class="card">
+      <label>Input <select id="input"><option value="">Default input</option></select></label>
+      <label>Channel <select id="channel"><option value="mix">Mix (L+R)</option></select></label>
+      <button id="open" class="wide">Turn on the input</button>
+      <div class="meter" aria-hidden="true"><div id="meter"></div></div>
+      <p class="hint">For the FM-1's own sound, plug it in by USB and pick it as the input: channels 1–2 are the
+        master, 3–10 tracks 1–8 (if the browser offers them). Set the FM-1's Setup › USB AUDIO to full level.</p>
+    </div>
+    <div class="card center">
+      <button id="rec" class="rec" disabled aria-label="Record">●</button>
+      <div id="recTime" class="time">0.0 s</div>
+    </div>
+    <div class="card">
+      <h2>Missed it? Grab what just played</h2>
+      <p class="hint">While the input is on, the last <span id="tapeMax">30</span> s are kept
+        (<span id="tape">0</span> s so far).</p>
+      <div class="row">
+        <button class="grab" data-s="5" disabled>Last 5 s</button>
+        <button class="grab" data-s="10" disabled>Last 10 s</button>
+        <button class="grab" data-s="30" disabled>Last 30 s</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="takes" role="tabpanel" aria-labelledby="tab-takes" hidden>
+    <div id="editor" class="card" hidden>
+      <div class="row between">
+        <input id="name" maxlength="11" spellcheck="false" aria-label="Name (11 characters)">
+        <button id="closeEdit" aria-label="Close the editor">✕</button>
+      </div>
+      <canvas id="wave" aria-label="Waveform: drag the handles to trim"></canvas>
+      <div id="facts" class="hint"></div>
+      <div class="row">
+        <button id="play">▶ Play</button>
+        <button id="trim">Trim silence</button>
+        <button id="whole">Whole take</button>
+      </div>
+      <div class="row">
+        <label>Root note <select id="root"></select></label>
+        <button id="detect">Detect</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="loop"> Loop</label>
+        <label>Bars <select id="bars"></select></label>
+      </div>
+      <div class="row">
+        <button id="toBank" class="primary">Add to FM-1 list</button>
+        <button id="export">Save WAV</button>
+        <button id="deleteTake" class="danger">Delete</button>
+      </div>
+    </div>
+    <div id="takeList"></div>
+  </section>
+
+  <section id="fm1" role="tabpanel" aria-labelledby="tab-fm1" hidden>
+    <div class="card">
+      <button id="connect" class="wide primary">Connect and read the FM-1</button>
+      <p class="hint">USB only (an iPhone needs the MIDIWeb Browser app and a camera adapter; Android, a USB-C OTG
+        cable). Close other apps that use the FM-1's MIDI port.</p>
+      <progress id="progress" max="100" value="0" hidden></progress>
+    </div>
+    <div class="card" id="bankCard" hidden>
+      <div class="row between">
+        <h2>Sample bank</h2>
+        <label>Quality <select id="rate">
+          <option value="auto">Auto (best that fits)</option>
+          <option value="32000">32 kHz</option>
+          <option value="22050">22 kHz</option>
+          <option value="16000">16 kHz</option>
+          <option value="11025">11 kHz</option>
+        </select></label>
+      </div>
+      <div class="meter big" aria-hidden="true"><div id="usage"></div></div>
+      <p id="usageText" class="hint"></p>
+      <ol id="bankList"></ol>
+      <div class="row between factory">
+        <span id="factoryText"></span>
+        <button id="factoryBtn"></button>
+      </div>
+      <button id="send" class="wide primary" disabled>Send to the FM-1</button>
+      <p class="hint">Sending rewrites the FM-1's whole sample bank (it goes quiet for a moment). The bank as it was is
+        saved below first.</p>
+    </div>
+    <div class="card" id="backupCard" hidden>
+      <h2>Backups on this device</h2>
+      <ol id="backupList"></ol>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>Unofficial. Uses <a href="https://github.com/charlesvestal/fm1-loom">LOOM-8</a>'s own sample code (MPL-2.0).</span>
+  <a href="https://github.com/alenauta/loom-companion">Source</a> · <span id="build"></span>
+</footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+name: Deploy web app
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "UPSTREAM_COMMIT", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Upstream files at the pinned commit
+        run: web/tools/fetch-upstream.sh
+      - name: The site (the app, without its tests and tools)
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          cp -r web/. "$RUNNER_TEMP/site/"
+          rm -rf "$RUNNER_TEMP/site/tests" "$RUNNER_TEMP/site/tools"
+          sed -i "s/__BUILD__/${GITHUB_SHA::7}/" "$RUNNER_TEMP/site/sw.js" "$RUNNER_TEMP/site/js/app.js"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,898 @@
+{
+ "upstream": "0c03d2b0a31ecd6380e6b22862870996dcd79738",
+ "pack7": [
+  {
+   "input": "p7in_0.bin",
+   "packed": "p7out_1.bin"
+  },
+  {
+   "input": "p7in_2.bin",
+   "packed": "p7out_3.bin"
+  },
+  {
+   "input": "p7in_4.bin",
+   "packed": "p7out_5.bin"
+  },
+  {
+   "input": "p7in_6.bin",
+   "packed": "p7out_7.bin"
+  },
+  {
+   "input": "p7in_8.bin",
+   "packed": "p7out_9.bin"
+  },
+  {
+   "input": "p7in_10.bin",
+   "packed": "p7out_11.bin"
+  },
+  {
+   "input": "p7in_12.bin",
+   "packed": "p7out_13.bin"
+  },
+  {
+   "input": "p7in_14.bin",
+   "packed": "p7out_15.bin"
+  },
+  {
+   "input": "p7in_16.bin",
+   "packed": "p7out_17.bin"
+  },
+  {
+   "input": "p7in_18.bin",
+   "packed": "p7out_19.bin"
+  },
+  {
+   "input": "p7in_20.bin",
+   "packed": "p7out_21.bin"
+  }
+ ],
+ "crc32": [
+  {
+   "input": "crcin_22.bin",
+   "crc": 0
+  },
+  {
+   "input": "crcin_23.bin",
+   "crc": 1037565863
+  },
+  {
+   "input": "crcin_24.bin",
+   "crc": 2998760580
+  },
+  {
+   "input": "crcin_25.bin",
+   "crc": 1235881640
+  }
+ ],
+ "ima": [
+  {
+   "pcm": "imapcm_26.bin",
+   "adpcm": "imaadpcm_27.bin",
+   "checkpoints": "imack_28.bin",
+   "decoded": "imadec_29.bin"
+  },
+  {
+   "pcm": "imapcm_30.bin",
+   "adpcm": "imaadpcm_31.bin",
+   "checkpoints": "imack_32.bin",
+   "decoded": "imadec_33.bin"
+  },
+  {
+   "pcm": "imapcm_34.bin",
+   "adpcm": "imaadpcm_35.bin",
+   "checkpoints": "imack_36.bin",
+   "decoded": "imadec_37.bin"
+  },
+  {
+   "pcm": "imapcm_38.bin",
+   "adpcm": "imaadpcm_39.bin",
+   "checkpoints": "imack_40.bin",
+   "decoded": "imadec_41.bin"
+  },
+  {
+   "pcm": "imapcm_42.bin",
+   "adpcm": "imaadpcm_43.bin",
+   "checkpoints": "imack_44.bin",
+   "decoded": "imadec_45.bin"
+  },
+  {
+   "pcm": "imapcm_46.bin",
+   "adpcm": "imaadpcm_47.bin",
+   "checkpoints": "imack_48.bin",
+   "decoded": "imadec_49.bin"
+  },
+  {
+   "pcm": "imapcm_50.bin",
+   "adpcm": "imaadpcm_51.bin",
+   "checkpoints": "imack_52.bin",
+   "decoded": "imadec_53.bin"
+  }
+ ],
+ "resample": [
+  {
+   "x": "rsx_54.bin",
+   "from": 44100,
+   "to": 22050,
+   "out": "rsout_55.bin",
+   "length": 1500
+  },
+  {
+   "x": "rsx_56.bin",
+   "from": 48000,
+   "to": 16000,
+   "out": "rsout_57.bin",
+   "length": 1006
+  },
+  {
+   "x": "rsx_58.bin",
+   "from": 44100,
+   "to": 11025,
+   "out": "rsout_59.bin",
+   "length": 759
+  },
+  {
+   "x": "rsx_60.bin",
+   "from": 22050,
+   "to": 32000,
+   "out": "rsout_61.bin",
+   "length": 4427
+  },
+  {
+   "x": "rsx_62.bin",
+   "from": 32000,
+   "to": 32000,
+   "out": "rsout_63.bin",
+   "length": 3068
+  },
+  {
+   "x": "rsx_64.bin",
+   "from": 16000,
+   "to": 22050,
+   "out": "rsout_65.bin",
+   "length": 4251
+  }
+ ],
+ "resampledLength": [
+  {
+   "n": 0,
+   "from": 44100,
+   "to": 22050,
+   "length": 0
+  },
+  {
+   "n": 1,
+   "from": 44100,
+   "to": 22050,
+   "length": 0
+  },
+  {
+   "n": 5,
+   "from": 44100,
+   "to": 11025,
+   "length": 36
+  },
+  {
+   "n": 100000,
+   "from": 48000,
+   "to": 16000,
+   "length": 33333
+  },
+  {
+   "n": 99,
+   "from": 16000,
+   "to": 32000,
+   "length": 196
+  }
+ ],
+ "atRate": [
+  {
+   "x": "arx_66.bin",
+   "from": 44100,
+   "rate": 22050,
+   "loop": [
+    100,
+    2500
+   ],
+   "s": "ars_67.bin",
+   "loopOut": [
+    50,
+    1250
+   ]
+  },
+  {
+   "x": "arx_68.bin",
+   "from": 48000,
+   "rate": 11025,
+   "loop": null,
+   "s": "ars_69.bin",
+   "loopOut": null
+  },
+  {
+   "x": "arx_70.bin",
+   "from": 22050,
+   "rate": 22050,
+   "loop": [
+    0,
+    4999
+   ],
+   "s": "ars_71.bin",
+   "loopOut": [
+    0,
+    5000
+   ]
+  }
+ ],
+ "wav": [
+  {
+   "file": "wav_72.bin",
+   "rate": 44100,
+   "x": "wavx_73.bin",
+   "loop": [
+    10,
+    900
+   ]
+  },
+  {
+   "file": "wav_74.bin",
+   "rate": 48000,
+   "x": "wavx_75.bin",
+   "loop": null
+  },
+  {
+   "file": "wav_76.bin",
+   "rate": 22050,
+   "x": "wavx_77.bin",
+   "loop": null
+  },
+  {
+   "file": "wav_78.bin",
+   "rate": 32000,
+   "x": "wavx_79.bin",
+   "loop": null
+  },
+  {
+   "file": "wav_80.bin",
+   "rate": 44100,
+   "x": "wavx_81.bin",
+   "loop": [
+    0,
+    399
+   ]
+  },
+  {
+   "file": "wav_82.bin",
+   "rate": 8000,
+   "x": "wavx_83.bin",
+   "loop": null
+  }
+ ],
+ "wavetable": [
+  {
+   "file": "wtfile_84.bin",
+   "frames": 16,
+   "out": "wtout_85.bin"
+  },
+  {
+   "file": "wtfile_86.bin",
+   "frames": 16,
+   "out": "wtout_87.bin"
+  },
+  {
+   "file": "wtfile_88.bin",
+   "frames": 16,
+   "out": "wtout_89.bin"
+  },
+  {
+   "file": "wtfile_90.bin",
+   "frames": 4,
+   "out": "wtout_91.bin"
+  }
+ ],
+ "names": [
+  {
+   "input": "Kick_C2",
+   "clean": "kick c2",
+   "note": 36
+  },
+  {
+   "input": "  Weird!! Name  F#3.wav",
+   "clean": "weird name ",
+   "note": 54
+  },
+  {
+   "input": "bass Bb1",
+   "clean": "bass bb1",
+   "note": 34
+  },
+  {
+   "input": "",
+   "clean": "sample",
+   "note": 60
+  },
+  {
+   "input": "ABCDEFGHIJKLMNOP",
+   "clean": "abcdefghijk",
+   "note": 60
+  },
+  {
+   "input": "noteA-1x",
+   "clean": "notea-1x",
+   "note": 60
+  },
+  {
+   "input": "xC4",
+   "clean": "xc4",
+   "note": 60
+  },
+  {
+   "input": "C10",
+   "clean": "c10",
+   "note": 60
+  },
+  {
+   "input": "Pad_G#5_long",
+   "clean": "pad g5 long",
+   "note": 80
+  }
+ ],
+ "cuts": [
+  {
+   "count": 4,
+   "n": 10000,
+   "even": [
+    0,
+    16384,
+    32768,
+    49152
+   ]
+  },
+  {
+   "count": 32,
+   "n": 1000,
+   "even": null
+  },
+  {
+   "count": 32,
+   "n": 3000,
+   "even": [
+    0,
+    2048,
+    4096,
+    6144,
+    8192,
+    10240,
+    12288,
+    14336,
+    16384,
+    18432,
+    20480,
+    22528,
+    24576,
+    26624,
+    28672,
+    30720,
+    32768,
+    34816,
+    36864,
+    38912,
+    40960,
+    43008,
+    45056,
+    47104,
+    49152,
+    51200,
+    53248,
+    55296,
+    57344,
+    59392,
+    61440,
+    63488
+   ]
+  },
+  {
+   "count": 8,
+   "n": 100,
+   "even": null
+  }
+ ],
+ "bank": [
+  {
+   "items": [
+    {
+     "name": "Test_0!",
+     "pcm": "bkpcm_92.bin",
+     "root": 40,
+     "loop": null,
+     "bars": 0,
+     "rate": 11025,
+     "flags": 0,
+     "cuts": null
+    },
+    {
+     "name": "Test_1!",
+     "pcm": "bkpcm_93.bin",
+     "root": 41,
+     "loop": [
+      10,
+      4
+     ],
+     "bars": 1,
+     "rate": 16000,
+     "flags": 0,
+     "cuts": null
+    },
+    {
+     "name": "Test_2!",
+     "pcm": "bkpcm_94.bin",
+     "root": 42,
+     "loop": [
+      20,
+      62
+     ],
+     "bars": 2,
+     "rate": 22050,
+     "flags": 0,
+     "cuts": null
+    },
+    {
+     "name": "Test_3!",
+     "pcm": "bkpcm_95.bin",
+     "root": 43,
+     "loop": null,
+     "bars": 3,
+     "rate": 32000,
+     "flags": 0,
+     "cuts": null
+    },
+    {
+     "name": "Test_4!",
+     "pcm": "bkpcm_96.bin",
+     "root": 44,
+     "loop": [
+      40,
+      119996
+     ],
+     "bars": 4,
+     "rate": 11025,
+     "flags": 0,
+     "cuts": null
+    },
+    {
+     "name": "Test_5!",
+     "pcm": "bkpcm_97.bin",
+     "root": 45,
+     "loop": [
+      50,
+      46995
+     ],
+     "bars": 0,
+     "rate": 16000,
+     "flags": 0,
+     "cuts": null
+    },
+    {
+     "name": "Test_6!",
+     "pcm": "bkpcm_98.bin",
+     "root": 46,
+     "loop": null,
+     "bars": 1,
+     "rate": 22050,
+     "flags": 0,
+     "cuts": null
+    },
+    {
+     "name": "Test_7!",
+     "pcm": "bkpcm_99.bin",
+     "root": 47,
+     "loop": [
+      70,
+      326
+     ],
+     "bars": 2,
+     "rate": 32000,
+     "flags": 0,
+     "cuts": null
+    },
+    {
+     "name": "Test_8!",
+     "pcm": "bkpcm_100.bin",
+     "root": 48,
+     "loop": [
+      80,
+      22042
+     ],
+     "bars": 3,
+     "rate": 11025,
+     "flags": 0,
+     "cuts": null
+    }
+   ],
+   "image": "bkimg_101.bin"
+  },
+  {
+   "items": [
+    {
+     "name": "Test_1!",
+     "pcm": "bkpcm_102.bin",
+     "root": 41,
+     "loop": [
+      10,
+      7999
+     ],
+     "bars": 1,
+     "rate": 16000,
+     "flags": 0,
+     "cuts": [
+      0,
+      8192,
+      16384,
+      24576,
+      32768,
+      40960,
+      49152,
+      57344
+     ]
+    },
+    {
+     "name": "my wave",
+     "wavetable": "bkwt_103.bin",
+     "flags": 2
+    },
+    {
+     "name": "909 kick",
+     "pcm": "bkpcm_104.bin",
+     "root": 42,
+     "loop": [
+      20,
+      3998
+     ],
+     "bars": 2,
+     "rate": 22050,
+     "flags": 1,
+     "cuts": null
+    },
+    {
+     "name": "Test_4!",
+     "pcm": "bkpcm_105.bin",
+     "root": 44,
+     "loop": [
+      40,
+      12341
+     ],
+     "bars": 4,
+     "rate": 11025,
+     "flags": 0,
+     "cuts": [
+      0,
+      3000,
+      30000,
+      50000
+     ]
+    }
+   ],
+   "image": "bkimg_106.bin"
+  },
+  {
+   "items": [
+    {
+     "name": "Test_3!",
+     "pcm": "bkpcm_107.bin",
+     "root": 43,
+     "loop": null,
+     "bars": 3,
+     "rate": 32000,
+     "flags": 0,
+     "cuts": null
+    },
+    {
+     "name": "marked",
+     "wavetable": "bkwt_108.bin",
+     "flags": 2
+    }
+   ],
+   "image": "bkimg_109.bin",
+   "padded": true
+  }
+ ],
+ "bankErrors": [
+  {
+   "what": "too long",
+   "items": [
+    {
+     "name": "Test_0!",
+     "pcm": "bkpcm_110.bin",
+     "root": 40,
+     "loop": null,
+     "bars": 0,
+     "rate": 32000,
+     "flags": 0,
+     "cuts": null
+    }
+   ]
+  },
+  {
+   "what": "bad cuts",
+   "items": [
+    {
+     "name": "Test_1!",
+     "pcm": "bkpcm_111.bin",
+     "root": 41,
+     "loop": [
+      10,
+      999
+     ],
+     "bars": 1,
+     "rate": 16000,
+     "flags": 0,
+     "cuts": [
+      0,
+      10
+     ]
+    }
+   ]
+  }
+ ],
+ "frames": [
+  {
+   "image": "frimg_112.bin",
+   "count": 15,
+   "sysex": "frsysex_113.bin",
+   "timeouts": [
+    10000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    3000,
+    3000,
+    3000,
+    3000,
+    3000,
+    3000,
+    20000
+   ]
+  },
+  {
+   "image": "frimg_114.bin",
+   "count": 154,
+   "sysex": "frsysex_115.bin",
+   "timeouts": [
+    10000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    5000,
+    3000,
+    3000,
+    3000,
+    3000,
+    3000,
+    3000,
+    20000
+   ]
+  }
+ ],
+ "kept": [
+  {
+   "image": "bkimg_101.bin"
+  },
+  {
+   "image": "bkimg_106.bin"
+  },
+  {
+   "image": "bkimg_109.bin"
+  }
+ ],
+ "build": [
+  {
+   "sources": [
+    {
+     "name": "src 00",
+     "x": "bdx_116.bin",
+     "from": 44100,
+     "loop": null,
+     "root": 50
+    },
+    {
+     "name": "src 01",
+     "x": "bdx_117.bin",
+     "from": 48000,
+     "loop": [
+      100,
+      9000
+     ],
+     "root": 51
+    }
+   ],
+   "rate": 22050,
+   "image": "bdimg_118.bin"
+  },
+  {
+   "sources": [
+    {
+     "name": "src 10",
+     "x": "bdx_119.bin",
+     "from": 22050,
+     "loop": null,
+     "root": 50
+    },
+    {
+     "name": "src 11",
+     "x": "bdx_120.bin",
+     "from": 22050,
+     "loop": [
+      100,
+      9000
+     ],
+     "root": 51
+    }
+   ],
+   "rate": 16000,
+   "image": "bdimg_121.bin"
+  }
+ ],
+ "makeRoom": {
+  "users": "mruser_122.bin",
+  "factory": "mrfac_123.bin",
+  "cap": 22050,
+  "changed": [
+   "user 0",
+   "user 1",
+   "user 2",
+   "user 3",
+   "user 4",
+   "user 5"
+  ],
+  "need": 223140,
+  "image": "mrimg_124.bin"
+ },
+ "backup": {
+  "file": "bkfile_125.bin",
+  "image": "bklsmp_126.bin"
+ }
+}

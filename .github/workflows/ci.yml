@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    name: LoomKit on macOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show compiler errors and test failures as annotations
+        run: echo "::add-matcher::.github/swift-matcher.json"
+      - run: swift --version
+      - name: Build
+        run: swift build --build-tests
+      - name: Test
+        run: swift test
+
+  linux:
+    name: LoomKit on Linux
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show compiler errors and test failures as annotations
+        run: echo "::add-matcher::.github/swift-matcher.json"
+      - name: Build
+        run: swift build --build-tests
+      - name: Test
+        run: swift test
+
+  golden:
+    name: Fixtures match upstream
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Upstream at the pinned commit
+        run: |
+          git clone --quiet https://github.com/charlesvestal/fm1-loom.git upstream
+          git -C upstream checkout --quiet "$(cat tools/golden/UPSTREAM_COMMIT)"
+          git -C upstream submodule update --init --recursive --quiet
+      - name: Regenerate and compare
+        run: |
+          UPSTREAM=upstream node tools/golden/gen.mjs "$RUNNER_TEMP/fixtures"
+          diff -r "$RUNNER_TEMP/fixtures" Tests/LoomKitTests/Fixtures

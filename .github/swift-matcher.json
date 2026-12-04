@@ -1,0 +1,30 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "swift-compiler",
+      "pattern": [
+        {
+          "regexp": "^(.*?):(\\d+):(\\d+):\\s+(error|warning):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      ]
+    },
+    {
+      "owner": "swift-testing",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^.*recorded an issue at (.*?):(\\d+):(\\d+):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4
+        }
+      ]
+    }
+  ]
+}

@@ -78,14 +78,51 @@ export class Recorder {
     // (iOS: a page inside an app gets the app's audio session; a playback-only one refuses capture. WebKit 17+ lets
     // the page ask for recording. Harmless where it's missing or ignored)
     audioMode("play-and-record");
-    const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
-    if (deviceId) audio.deviceId = { exact: deviceId };
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio });
+    // what to ask for, most to least specific: some browsers refuse a many-channel USB device (the FM-1 offers ten)
+    // under extra constraints, so each refusal tries with fewer
+    const tries = [
+      { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
+      { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      {},
+    ];
+    let lastErr = null;
+    this.attempts = [];
+    for (const base of tries) {
+      const audio = { ...base };
+      if (deviceId) audio.deviceId = { exact: deviceId };
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio });
+        this.attempts.push(`ok with ${JSON.stringify(base)}`);
+        break;
+      } catch (e) {
+        lastErr = e;
+        this.attempts.push(`${e.name}: ${e.message} with ${JSON.stringify(base)}`);
+        if (e.name === "NotAllowedError" || /audio ?session|audio capture/i.test(e.message || "")) break;
+      }
+    }
+    if (!this.stream) throw lastErr;
+    const track = this.stream.getAudioTracks()[0];
+    const settings = track?.getSettings?.() || {};
+    this.settings = settings;
+    // the audio engine at the input's own rate (the FM-1 sends 44.1 kHz; a phone's engine defaults to 48 kHz, and
+    // some browsers refuse to connect an input at another rate)
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new Ctx({ latencyHint: "interactive" });
+    try {
+      this.ctx = settings.sampleRate ? new Ctx({ latencyHint: "interactive", sampleRate: settings.sampleRate }) : new Ctx({ latencyHint: "interactive" });
+    } catch (_) {
+      this.ctx = new Ctx({ latencyHint: "interactive" });
+    }
     await this.ctx.resume();
-    const src = this.ctx.createMediaStreamSource(this.stream);
-    const settings = this.stream.getAudioTracks()[0]?.getSettings?.() || {};
+    let src;
+    try {
+      src = this.ctx.createMediaStreamSource(this.stream);
+    } catch (e) {                                     // (a rate the engine can't take: the default engine, once more)
+      this.attempts.push(`createMediaStreamSource at ${this.ctx.sampleRate} Hz: ${e.name}: ${e.message}`);
+      this.ctx.close();
+      this.ctx = new Ctx({ latencyHint: "interactive" });
+      await this.ctx.resume();
+      src = this.ctx.createMediaStreamSource(this.stream);
+    }
     this.channels = Math.max(1, settings.channelCount || src.channelCount || 1);
     this.ring = new Ring(Math.round(this.keepSeconds * this.ctx.sampleRate));
     const sink = this.ctx.createGain();
@@ -111,7 +148,6 @@ export class Recorder {
       this.node = node;
     }
     this.src = src;
-    const track = this.stream.getAudioTracks()[0];
     this.label = (track && track.label) || "";
     return { asked: deviceId, got: settings.deviceId || "", label: this.label };
   }

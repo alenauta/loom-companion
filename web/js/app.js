@@ -155,6 +155,7 @@ function recordControls() {
  */
 async function openInput() {
   const sel = $("input"), asked = sel.value, askedName = sel.selectedOptions[0]?.textContent || "";
+  lastInputError = null;
   try {
     const r = await recorder.open(asked);
     await listInputs();
@@ -168,6 +169,7 @@ async function openInput() {
     } else say(`Input on: ${gotName}.`);
   } catch (e) {
     recorder.close();
+    lastInputError = e;
     $("inputNow").textContent = "";
     const msg = (e && e.message) || String(e);
     fail(e && e.name === "NotAllowedError"
@@ -180,7 +182,44 @@ async function openInput() {
           : `Couldn't open the input: ${msg}`);
   }
   recordControls();
+  renderDiag().catch(() => {});
 }
+
+let lastInputError = null;
+
+/**
+ * Fills the diagnostics panel: the browser, its audio mode, the inputs it lists, and what the last open got (for a
+ * screenshot when an input misbehaves).
+ * @return {Promise<void>} Done.
+ */
+async function renderDiag() {
+  const short = (s) => (s ? `${String(s).slice(0, 8)}…` : "-");
+  const lines = [`browser: ${navigator.userAgent}`, `audio mode: ${navigator.audioSession ? navigator.audioSession.type : "(not offered)"}`];
+  try {
+    const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+    lines.push(`inputs (${all.length}):`);
+    for (const d of all) lines.push(`  "${d.label || "(no name yet)"}" id ${short(d.deviceId)} group ${short(d.groupId)}`);
+  } catch (e) { lines.push(`inputs: ${e.name}: ${e.message}`); }
+  const sel = $("input");
+  lines.push(`picked: "${sel.selectedOptions[0]?.textContent || ""}" id ${short(sel.value)}`);
+  if (recorder.attempts) for (const a of recorder.attempts) lines.push(`try: ${a}`);
+  if (recorder.isOpen) {
+    const s = recorder.settings || {};
+    lines.push(`opened: "${recorder.label}" id ${short(s.deviceId)} · track ${s.sampleRate || "?"} Hz ${s.channelCount || "?"} ch · engine ${recorder.rate} Hz · ${recorder.channels} ch`);
+  }
+  if (lastInputError) lines.push(`last error: ${lastInputError.name}: ${lastInputError.message}`);
+  $("diagText").textContent = lines.join("\n");
+}
+$("diag").addEventListener("toggle", () => { if ($("diag").open) renderDiag().catch(() => {}); });
+$("diagCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("diagText").textContent); say("Diagnostics copied."); } catch (_) {
+    const r = document.createRange();
+    r.selectNodeContents($("diagText"));
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+    say("Selected: copy it from the menu.");
+  }
+};
 
 $("open").onclick = () => {
   if (recorder.isOpen) { stopTake(false); recorder.close(); recordControls(); $("inputNow").textContent = ""; say("Input off."); }

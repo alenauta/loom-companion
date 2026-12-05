@@ -121,12 +121,17 @@ function meterLevel(v) {
  * @return {Promise<void>} Done.
  */
 async function listInputs() {
-  const sel = $("input"), was = sel.value;
+  const sel = $("input"), was = sel.value, wasName = sel.selectedOptions[0]?.textContent || "";
   const ins = await audioInputs();
   sel.textContent = "";
   sel.append(new Option("default input", ""));
   for (const i of ins) if (i.id && i.id !== "default") sel.append(new Option(i.label, i.id));
-  sel.value = [...sel.options].some((o) => o.value === was) ? was : "";
+  // the choice kept: by its id, else by its name (iOS may give a device a new id once it's in use), else what opened
+  const opts = [...sel.options];
+  const byId = opts.find((o) => o.value === was && was);
+  const byName = !byId && was && opts.find((o) => o.value && o.textContent === wasName);
+  const opened = recorder.isOpen && opts.find((o) => o.value && (o.value === recorder.settings?.deviceId || o.textContent === recorder.label));
+  sel.value = (byId || byName || (was ? opened : null) || { value: "" }).value;
 }
 
 /** Fills the channel list for the open input. */

@@ -132,6 +132,9 @@ async function listInputs() {
   const byName = !byId && was && opts.find((o) => o.value && o.textContent === wasName);
   const opened = recorder.isOpen && opts.find((o) => o.value && (o.value === recorder.settings?.deviceId || o.textContent === recorder.label));
   sel.value = (byId || byName || (was ? opened : null) || { value: "" }).value;
+  $("inputHint").textContent = sel.options.length > 1
+    ? (recorder.isOpen ? "Pick an input: it switches straight away." : "")
+    : "Only the default input shows until the browser may use one: tap input on, then pick the FM-1 here.";
 }
 
 /** Fills the channel list for the open input. */

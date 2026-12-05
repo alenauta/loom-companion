@@ -20,5 +20,9 @@ self.addEventListener("activate", (ev) => {
 
 self.addEventListener("fetch", (ev) => {
   if (ev.request.method !== "GET" || new URL(ev.request.url).origin !== location.origin) return;
-  ev.respondWith(caches.match(ev.request, { ignoreSearch: true }).then((hit) => hit || fetch(ev.request)));
+  // the network first (a new build shows up at once), the cache when offline
+  ev.respondWith(fetch(ev.request).then((r) => {
+    if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(ev.request, copy)); }
+    return r;
+  }).catch(() => caches.match(ev.request, { ignoreSearch: true })));
 });

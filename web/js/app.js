@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The LOOM-8 Companion's page: record (or grab what just played), trim, and send to the FM-1's sample bank.
 import { Recorder, audioInputs } from "./recorder.js";
-import { detectPitch, midiFromHz, soundBounds, wavFile } from "./dsp.js";
+import { detectPitch, midiFromHz, monoOf, soundBounds, wavFile } from "./dsp.js";
 import { WaveView } from "./waveform.js";
 import { Bank, L } from "./fm1.js";
 import * as db from "./idb.js";
@@ -148,9 +148,13 @@ async function openInput() {
     say(`Input on: ${recorder.rate} Hz, ${recorder.channels} channel${recorder.channels > 1 ? "s" : ""}.`);
   } catch (e) {
     recorder.close();
+    const msg = (e && e.message) || String(e);
     fail(e && e.name === "NotAllowedError"
       ? "The microphone was not allowed. Allow it for this page (or for the app showing it), then try again."
-      : `Couldn't open the input: ${e.message || e}`);
+      : /audio ?session|audio capture/i.test(msg)
+        ? "This browser app's audio settings don't allow recording (iOS: \"" + msg + "\"). Record in Safari at this same " +
+          "address instead, tap Save WAV, then use Import audio file here to send it."
+        : `Couldn't open the input: ${msg}`);
   }
   recordControls();
 }
@@ -171,7 +175,7 @@ function stopTake(keep) {
   $("rec").classList.remove("on");
   $("rec").setAttribute("aria-label", "Record");
   const x = recorder.stop();
-  if (keep) newTake(x, "take");
+  if (keep) newTake(x, "take", recorder.rate);
 }
 
 $("rec").onclick = () => {
@@ -182,9 +186,58 @@ $("rec").onclick = () => {
   $("rec").setAttribute("aria-label", "Stop");
   recTimer = setInterval(() => { $("recTime").textContent = `${((performance.now() - recStart) / 1000).toFixed(1)} s`; }, 100);
 };
-for (const b of document.querySelectorAll(".grab")) b.onclick = () => newTake(recorder.grab(Number(b.dataset.s)), "grab");
+for (const b of document.querySelectorAll(".grab")) b.onclick = () => newTake(recorder.grab(Number(b.dataset.s)), "grab", recorder.rate);
+
+/**
+ * Reads an audio file as mono samples: WAV directly (its own rate and loop, as LOOM-8's tools read it), anything else
+ * through the browser's decoder.
+ * @param {File} file The file.
+ * @return {Promise<{x: Float32Array, sr: number, loop: ?Array<number>}>} Its samples, rate and loop.
+ */
+async function readAudioFile(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (/\.wav$/i.test(file.name) || String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF") {
+    try {
+      const w = L.readWav(bytes);
+      return { x: Float32Array.from(w.x), sr: w.rate, loop: w.loop };
+    } catch (_) { /* (a WAV upstream can't read: the browser may) */ }
+  }
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  playCtx = playCtx || new Ctx();
+  const buf = await new Promise((resolve, reject) => {
+    const p = playCtx.decodeAudioData(bytes.buffer.slice(0), resolve, reject);
+    if (p && p.then) p.then(resolve, reject);
+  });
+  const chs = [];
+  for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
+  return { x: monoOf(chs), sr: buf.sampleRate, loop: null };
+}
+
+$("import").onclick = () => $("importFile").click();
+$("importFile").onchange = async (ev) => {
+  const files = [...ev.target.files];
+  ev.target.value = "";
+  for (const f of files) {
+    try {
+      const { x, sr, loop } = await readAudioFile(f);
+      await newTake(x, f.name.replace(/\.[^.]+$/, ""), sr, { exactName: true, loop });
+    } catch (e) {
+      fail(`Couldn't read ${f.name}: ${e && e.message ? e.message : "not an audio file this browser can open"}.`);
+    }
+  }
+};
 
 // ---- takes -------------------------------------------------------------------------
+
+/**
+ * The root note a take's name gives ("pad C3", "bass F#1"), as LOOM-8's own tools read it.
+ * @param {Object} t The take.
+ * @return {?number} MIDI note, or null when the name has none.
+ */
+function nameRoot(t) {
+  const none = -1, r = L.noteFromName(t.name, none);
+  return r === none ? null : r;
+}
 
 /**
  * The root note heard in a take's selection.
@@ -199,15 +252,18 @@ function heardRoot(t) {
 /**
  * Keeps new audio as a take (trimmed to where the sound is, its root note guessed) and opens it.
  * @param {Float32Array} x The samples.
- * @param {string} kind "take" or "grab", for its name.
+ * @param {string} kind "take" or "grab" (numbered), or the take's name with `exactName`.
+ * @param {number} sr Their sample rate.
+ * @param {{exactName?: boolean, loop?: ?Array<number>}=} opts A name as given, and a loop from a file.
  * @return {Promise<void>} Done.
  */
-async function newTake(x, kind) {
-  if (x.length < recorder.rate * 0.05) { fail("That's too short to keep."); return; }
+async function newTake(x, kind, sr, { exactName = false, loop = null } = {}) {
+  if (x.length < sr * 0.05) { fail("That's too short to keep."); return; }
   const n = takes.length + 1;
-  const [start, end] = soundBounds(x, recorder.rate);
-  const t = { name: `${kind} ${n}`, created: Date.now(), sr: recorder.rate, samples: x, start, end, root: 60, loop: false, bars: 0 };
-  t.root = heardRoot(t) ?? 60;
+  const [start, end] = loop ? [0, x.length] : soundBounds(x, sr);
+  const t = { name: exactName ? kind : `${kind} ${n}`, created: Date.now(), sr, samples: x, start, end, root: 60,
+    loop: !!loop, bars: 0 };
+  t.root = nameRoot(t) ?? heardRoot(t) ?? 60;
   t.id = await db.put("takes", t);
   takes.push(t);
   openEditor(t);

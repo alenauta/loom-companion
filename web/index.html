@@ -51,6 +51,13 @@
         <button class="grab" data-s="30" disabled>Last 30 s</button>
       </div>
     </div>
+    <div class="card">
+      <h2>Or bring in a file</h2>
+      <button id="import" class="wide">Import audio file</button>
+      <input type="file" id="importFile" accept="audio/*,.wav,.aif,.aiff,.m4a,.mp3,.caf" multiple hidden>
+      <p class="hint">WAV, AIFF, M4A or MP3: from Files, a Voice Memo (Share › Save to Files), or a WAV saved from this
+        page in another browser.</p>
+    </div>
   </section>
 
   <section id="takes" role="tabpanel" aria-labelledby="tab-takes" hidden>

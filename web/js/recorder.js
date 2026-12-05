@@ -48,6 +48,11 @@ export class Recorder {
    */
   async open(deviceId = "") {
     this.close();
+    // (iOS: a page inside an app gets the app's audio session; a playback-only one refuses capture. WebKit 17+ lets
+    // the page ask for recording. Harmless where it's missing or ignored)
+    if (navigator.audioSession) {
+      try { navigator.audioSession.type = "play-and-record"; } catch (_) { /* not allowed here */ }
+    }
     const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
     if (deviceId) audio.deviceId = { exact: deviceId };
     this.stream = await navigator.mediaDevices.getUserMedia({ audio });
@@ -120,5 +125,8 @@ export class Recorder {
     if (this.ctx) this.ctx.close();
     this.stream = this.ctx = this.node = this.src = this.ring = this.blocks = null;
     this.channels = 0;
+    if (navigator.audioSession) {
+      try { navigator.audioSession.type = "auto"; } catch (_) { /* not allowed here */ }
+    }
   }
 }

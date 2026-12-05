@@ -198,6 +198,15 @@ export function envelope(x, width) {
 }
 
 /**
+ * Mono samples of a decoded file: channels 1 and 2 averaged (or the only one).
+ * @param {Float32Array[]} channels The file's channels.
+ * @return {Float32Array} The mono samples.
+ */
+export function monoOf(channels) {
+  return pickChannel(channels, "mix");
+}
+
+/**
  * A 16-bit mono WAV file.
  * @param {ArrayLike<number>} x Samples in -1..1.
  * @param {number} sr Sample rate in Hz.

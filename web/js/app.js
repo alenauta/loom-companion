@@ -154,26 +154,42 @@ function recordControls() {
  * @return {Promise<void>} Done.
  */
 async function openInput() {
+  const sel = $("input"), asked = sel.value, askedName = sel.selectedOptions[0]?.textContent || "";
   try {
-    await recorder.open($("input").value);
+    const r = await recorder.open(asked);
     await listInputs();
     listChannels();
-    say(`Input on: ${recorder.rate} Hz, ${recorder.channels} channel${recorder.channels > 1 ? "s" : ""}.`);
+    const gotName = r.label || [...sel.options].find((o) => o.value === r.got)?.textContent || "the default input";
+    $("inputNow").textContent = `listening to: ${gotName} · ${recorder.rate} Hz · ${recorder.channels} ch`;
+    if (asked && r.got && r.got !== asked) {
+      fail(`Asked for "${askedName}" but the browser opened "${gotName}". iOS keeps one input for the whole phone: ` +
+        "unplug and plug the FM-1 back in with this page open, then pick it again. If it still opens the mic, try the " +
+        "same page in Safari, or record the FM-1 another way and use Import audio file.");
+    } else say(`Input on: ${gotName}.`);
   } catch (e) {
     recorder.close();
+    $("inputNow").textContent = "";
     const msg = (e && e.message) || String(e);
     fail(e && e.name === "NotAllowedError"
       ? "The microphone was not allowed. Allow it for this page (or for the app showing it), then try again."
       : /audio ?session|audio capture/i.test(msg)
         ? "This browser app's audio settings don't allow recording (iOS: \"" + msg + "\"). Record in Safari at this same " +
           "address instead, tap Save WAV, then use Import audio file here to send it."
-        : `Couldn't open the input: ${msg}`);
+        : e && e.name === "OverconstrainedError"
+          ? `"${askedName}" isn't available any more. Plug it back in, or pick another input.`
+          : `Couldn't open the input: ${msg}`);
   }
   recordControls();
 }
 
-$("open").onclick = () => { if (recorder.isOpen) { stopTake(false); recorder.close(); recordControls(); say("Input off."); } else openInput(); };
+$("open").onclick = () => {
+  if (recorder.isOpen) { stopTake(false); recorder.close(); recordControls(); $("inputNow").textContent = ""; say("Input off."); }
+  else openInput();
+};
 $("input").onchange = () => { if (recorder.isOpen) openInput(); };
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+  navigator.mediaDevices.addEventListener("devicechange", () => listInputs().catch(() => {}));
+}
 $("channel").onchange = () => { recorder.pick = $("channel").value; recorder.ring?.clear(); };
 setInterval(() => { if (recorder.isOpen) $("tape").textContent = recorder.tapeSeconds.toFixed(0); }, 1000);
 $("tapeMax").textContent = String(KEEP_SECONDS);

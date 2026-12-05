@@ -52,11 +52,28 @@ export class Recorder {
   get tapeSeconds() { return this.ring ? this.ring.filled / this.rate : 0; }
 
   /**
-   * Opens an input (call from a tap: browsers start audio only then).
+   * Opens an input (call from a tap: browsers start audio only then). If the browser hands over another input than
+   * the one asked for (iOS keeps one input for the whole phone and may not switch), it closes and asks once more.
    * @param {string=} deviceId The input's id, or "" for the default one.
-   * @return {Promise<void>} Done; throws when the input is refused.
+   * @return {Promise<{asked: string, got: string, label: string}>} What was asked for and what opened; throws when
+   *     the input is refused.
    */
   async open(deviceId = "") {
+    let r = await this.openOnce(deviceId);
+    if (deviceId && r.got && r.got !== deviceId) {
+      this.close();
+      await new Promise((ok) => setTimeout(ok, 300));
+      r = await this.openOnce(deviceId);
+    }
+    return r;
+  }
+
+  /**
+   * One attempt at opening an input.
+   * @param {string} deviceId The input's id, or "".
+   * @return {Promise<{asked: string, got: string, label: string}>} What opened.
+   */
+  async openOnce(deviceId) {
     this.close();
     // (iOS: a page inside an app gets the app's audio session; a playback-only one refuses capture. WebKit 17+ lets
     // the page ask for recording. Harmless where it's missing or ignored)
@@ -94,6 +111,9 @@ export class Recorder {
       this.node = node;
     }
     this.src = src;
+    const track = this.stream.getAudioTracks()[0];
+    this.label = (track && track.label) || "";
+    return { asked: deviceId, got: settings.deviceId || "", label: this.label };
   }
 
   /**

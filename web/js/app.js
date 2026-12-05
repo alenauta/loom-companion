@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The LOOM-8 Companion's page: record (or grab what just played), trim, and send to the FM-1's sample bank.
-import { Recorder, audioInputs } from "./recorder.js";
-import { detectPitch, midiFromHz, monoOf, soundBounds, wavFile } from "./dsp.js";
+import { Recorder, audioInputs, audioMode } from "./recorder.js";
+import { detectOnsets, detectPitch, evenSlices, midiFromHz, monoOf, soundBounds, wavFile } from "./dsp.js";
 import { WaveView } from "./waveform.js";
 import { Bank, L } from "./fm1.js";
 import * as db from "./idb.js";
@@ -14,7 +14,19 @@ const KB = (b) => `${Math.round(b / 1024)} KB`;
 let takes = [], editing = null, busy = false, playCtx = null, playing = null, recTimer = 0, recStart = 0;
 const bank = new Bank();
 const recorder = new Recorder({ keepSeconds: KEEP_SECONDS, onLevel: (v) => meterLevel(v) });
-const wave = new WaveView($("wave"), (s, e) => { if (editing) { editing.start = s; editing.end = e; editChanged(); } });
+const wave = new WaveView($("wave"), (s, e) => {
+  if (!editing) return;
+  editing.start = s;
+  editing.end = e;
+  rechop();
+  editChanged();
+}, (cuts) => {
+  if (!editing) return;
+  editing.cuts = cuts;
+  if (editing.chop !== "manual") editing.chop = "manual";
+  renderChop();
+  editChanged();
+});
 
 // ---- messages ----------------------------------------------------------------------
 
@@ -112,7 +124,7 @@ async function listInputs() {
   const sel = $("input"), was = sel.value;
   const ins = await audioInputs();
   sel.textContent = "";
-  sel.append(new Option("Default input", ""));
+  sel.append(new Option("default input", ""));
   for (const i of ins) if (i.id && i.id !== "default") sel.append(new Option(i.label, i.id));
   sel.value = [...sel.options].some((o) => o.value === was) ? was : "";
 }
@@ -121,8 +133,8 @@ async function listInputs() {
 function listChannels() {
   const sel = $("channel"), was = sel.value;
   sel.textContent = "";
-  sel.append(new Option(recorder.channels > 1 ? "Mix (L+R)" : "Mono", "mix"));
-  if (recorder.channels > 1) for (let c = 1; c <= recorder.channels; c++) sel.append(new Option(`Channel ${c}`, String(c)));
+  sel.append(new Option(recorder.channels > 1 ? "mix" : "mono", "mix"));
+  if (recorder.channels > 1) for (let c = 1; c <= recorder.channels; c++) sel.append(new Option(String(c), String(c)));
   sel.value = [...sel.options].some((o) => o.value === was) ? was : "mix";
   recorder.pick = sel.value;
 }
@@ -130,7 +142,8 @@ function listChannels() {
 /** Enables what an open input allows. */
 function recordControls() {
   const on = recorder.isOpen;
-  $("open").textContent = on ? "Turn off the input" : "Turn on the input";
+  $("open").textContent = on ? "input off" : "input on";
+  $("open").setAttribute("aria-pressed", String(on));
   $("rec").disabled = !on;
   for (const b of document.querySelectorAll(".grab")) b.disabled = !on;
   if (!on) { $("meter").style.width = "0"; $("tape").textContent = "0"; }
@@ -184,7 +197,7 @@ $("rec").onclick = () => {
   recStart = performance.now();
   $("rec").classList.add("on");
   $("rec").setAttribute("aria-label", "Stop");
-  recTimer = setInterval(() => { $("recTime").textContent = `${((performance.now() - recStart) / 1000).toFixed(1)} s`; }, 100);
+  recTimer = setInterval(() => { $("recTime").textContent = ((performance.now() - recStart) / 1000).toFixed(1).padStart(4, "0"); }, 100);
 };
 for (const b of document.querySelectorAll(".grab")) b.onclick = () => newTake(recorder.grab(Number(b.dataset.s)), "grab", recorder.rate);
 
@@ -287,13 +300,13 @@ function renderTakes() {
     info.className = "info";
     info.innerHTML = '<div class="nm"></div><small></small>';
     info.querySelector(".nm").textContent = t.name;
-    info.querySelector("small").textContent = `${secs} s · ${L.noteName(t.root)}${t.loop ? " · loop" : ""} · ${new Date(t.created).toLocaleString()}`;
+    info.querySelector("small").textContent = `${secs} s · ${L.noteName(t.root)}${t.loop ? " · loop" : ""}${t.cuts && t.cuts.length > 1 ? ` · ${t.cuts.length} slices` : ""} · ${new Date(t.created).toLocaleString()}`;
     const play = document.createElement("button");
     play.textContent = "▶";
     play.setAttribute("aria-label", `Play ${t.name}`);
     play.onclick = () => playTake(t);
     const edit = document.createElement("button");
-    edit.textContent = "Edit";
+    edit.textContent = "edit";
     edit.onclick = () => { openEditor(t); window.scrollTo({ top: 0, behavior: "smooth" }); };
     row.append(info, play, edit);
     list.append(row);
@@ -312,14 +325,19 @@ function openEditor(t) {
   $("root").value = String(t.root);
   $("loop").checked = !!t.loop;
   $("bars").value = String(t.bars || 0);
-  wave.set(t.samples, t.start, t.end);
+  wave.sliceMode = false;
+  wave.set(t.samples, t.start, t.end, t.cuts || null);
   editFacts();
+  renderChop();
 }
 
 /** Shows the selection's length and root. */
 function editFacts() {
   const t = editing;
-  if (t) $("facts").textContent = `${((t.end - t.start) / t.sr).toFixed(2)} s of ${(t.samples.length / t.sr).toFixed(2)} s · recorded at ${t.sr} Hz`;
+  if (t) {
+    const sl = t.cuts && t.cuts.length > 1 ? ` · ${t.cuts.length} slices` : "";
+    $("facts").textContent = `${((t.end - t.start) / t.sr).toFixed(2)} s / ${(t.samples.length / t.sr).toFixed(2)} s · ${t.sr} Hz${sl}`;
+  }
 }
 
 let saveTimer = 0;
@@ -341,14 +359,20 @@ $("loop").onchange = () => { editing.loop = $("loop").checked; editChanged(); };
 $("bars").onchange = () => { editing.bars = Number($("bars").value); editChanged(); };
 $("closeEdit").onclick = () => { stopPlaying(); editing = null; $("editor").hidden = true; renderTakes(); };
 $("trim").onclick = () => {
-  const [s, e] = soundBounds(editing.samples, editing.sr);
-  editing.start = s; editing.end = e;
-  wave.set(editing.samples, s, e);
+  const t = editing, [s, e] = soundBounds(t.samples, t.sr);
+  const cutStart = s - t.start, cutEnd = t.end - e;
+  if (s === t.start && e === t.end) { say("Nothing to trim: no silence found at the ends."); return; }
+  t.start = s; t.end = e;
+  wave.set(t.samples, s, e);
+  rechop();
   editChanged();
+  say(`Trimmed: ${(Math.abs(cutStart) / t.sr).toFixed(2)} s ${cutStart >= 0 ? "off" : "back on"} the start, ` +
+    `${(Math.abs(cutEnd) / t.sr).toFixed(2)} s ${cutEnd >= 0 ? "off" : "back on"} the end.`);
 };
 $("whole").onclick = () => {
   editing.start = 0; editing.end = editing.samples.length;
   wave.set(editing.samples, 0, editing.end);
+  rechop();
   editChanged();
 };
 $("detect").onclick = () => {
@@ -379,46 +403,145 @@ $("toBank").onclick = () => {
   try {
     const it = bank.add(editing);
     showTab("fm1");
-    say(`"${it.name}" is in the list as user ${bank.count}. Press Send to put it on the FM-1.`);
+    say(`"${it.name}" is in the list as user ${bank.count}${it.cuts ? ` with ${it.cuts.length} slices (play it with the slice engine)` : ""}. Press send to put it on the FM-1.`);
   } catch (e) { fail(e.message); }
 };
 
+// ---- chop ---------------------------------------------------------------------------
+
+/** Works out the take's slice points from its chop mode (auto: its hits; 4..32: even; manual: kept, inside the selection). */
+function rechop() {
+  const t = editing;
+  if (!t) return;
+  const mode = t.chop || "off";
+  if (mode === "off") t.cuts = null;
+  else if (mode === "manual") {
+    const inside = (t.cuts || []).filter((c) => c > t.start && c < t.end);
+    t.cuts = inside.length ? [t.start, ...inside] : null;
+  } else if (mode === "auto") {
+    t.cuts = detectOnsets(t.samples, t.sr, { from: t.start, to: t.end, sensitivity: (t.sens ?? 50) / 100 });
+  } else t.cuts = evenSlices(t.start, t.end, Number(mode));
+  if (t.cuts && t.cuts.length < 2) t.cuts = null;
+  wave.setCuts(t.cuts);
+  renderChop();
+}
+
+/** Shows the chop controls for the take being edited. */
+function renderChop() {
+  const t = editing;
+  if (!t) return;
+  const mode = t.chop || "off", sliced = !!(t.cuts && t.cuts.length > 1);
+  for (const b of $("chopMode").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === mode));
+  $("sensRow").hidden = mode !== "auto";
+  $("sens").value = String(t.sens ?? 50);
+  $("sensVal").textContent = String(t.sens ?? 50).padStart(2, "0");
+  $("sliceKeys").hidden = mode === "off" && !sliced;
+  $("chopHint").hidden = !sliced && !wave.sliceMode;
+  $("editSlices").setAttribute("aria-pressed", String(wave.sliceMode));
+  $("editHint").hidden = !wave.sliceMode;
+  $("split").disabled = !sliced;
+  const chips = $("chips");
+  chips.textContent = "";
+  if (sliced) {
+    t.cuts.forEach((c, i) => {
+      const b = document.createElement("button"), end = i + 1 < t.cuts.length ? t.cuts[i + 1] : t.end;
+      b.textContent = String(i + 1).padStart(2, "0");
+      b.setAttribute("aria-label", `Play slice ${i + 1}`);
+      b.onclick = () => playRange(t, c, end);
+      chips.append(b);
+    });
+  }
+  editFacts();
+}
+
+for (const b of $("chopMode").querySelectorAll("button")) {
+  b.onclick = () => {
+    const t = editing;
+    t.chop = b.dataset.v;
+    if (t.chop === "off") wave.sliceMode = false;
+    rechop();
+    editChanged();
+    say(t.cuts ? `${t.cuts.length} slices.` : t.chop === "auto" ? "No hits found: raise the sensitivity." : "Chop off.");
+  };
+}
+$("sens").oninput = () => { editing.sens = Number($("sens").value); rechop(); editChanged(); };
+$("editSlices").onclick = () => {
+  wave.sliceMode = !wave.sliceMode;
+  if (wave.sliceMode && (editing.chop || "off") === "off") editing.chop = "manual";
+  renderChop();
+};
+$("split").onclick = async () => {
+  const t = editing;
+  if (!t.cuts) return;
+  const made = [];
+  for (let i = 0; i < t.cuts.length; i++) {
+    const from = t.cuts[i], to = i + 1 < t.cuts.length ? t.cuts[i + 1] : t.end, x = t.samples.slice(from, to);
+    const nt = { name: `${L.cleanName(t.name).slice(0, 8)} ${String(i + 1).padStart(2, "0")}`, created: Date.now(), sr: t.sr,
+      samples: x, start: 0, end: x.length, root: t.root, loop: false, bars: 0 };
+    nt.id = await db.put("takes", nt);
+    made.push(nt);
+  }
+  takes.push(...made);
+  renderTakes();
+  say(`Split into ${made.length} takes (${made[0].name} to ${made[made.length - 1].name}). Add the ones you want to the FM-1 list.`);
+};
+
+// ---- playback ------------------------------------------------------------------------
+
 /**
- * Plays a take's selection.
+ * Plays part of a take through the loudspeaker. On iPhone, recording puts the audio in a call-like mode that plays
+ * through the earpiece, so an open input pauses while it plays and opens again after.
  * @param {Object} t The take.
+ * @param {number} from First sample.
+ * @param {number} to One past the last.
+ * @return {Promise<void>} Started.
  */
-function playTake(t) {
+async function playRange(t, from, to) {
   stopPlaying();
+  if (recorder.isRecording) { fail("Stop recording first."); return; }
+  const reopen = recorder.isOpen;
+  if (reopen) { recorder.close(); recordControls(); }
+  audioMode("playback");
   const Ctx = window.AudioContext || window.webkitAudioContext;
   playCtx = playCtx || new Ctx();
-  playCtx.resume();
-  const x = t.samples.subarray(t.start, t.end), buf = playCtx.createBuffer(1, x.length, t.sr);
+  await playCtx.resume();
+  const x = t.samples.subarray(from, to), buf = playCtx.createBuffer(1, Math.max(1, x.length), t.sr);
   buf.getChannelData(0).set(x);
   const src = playCtx.createBufferSource();
   src.buffer = buf;
   src.connect(playCtx.destination);
   const t0 = playCtx.currentTime;
   src.start();
-  playing = { src, t, raf: 0 };
-  $("play").textContent = "■ Stop";
+  playing = { src, t, raf: 0, reopen };
+  $("play").textContent = "■ stop";
   const tick = () => {
     if (!playing || playing.src !== src) return;
-    const at = t.start + Math.round((playCtx.currentTime - t0) * t.sr);
-    if (editing === t) wave.setHead(Math.min(at, t.end));
+    const at = from + Math.round((playCtx.currentTime - t0) * t.sr);
+    if (editing === t) wave.setHead(Math.min(at, to));
     playing.raf = requestAnimationFrame(tick);
   };
   tick();
   src.onended = () => { if (playing && playing.src === src) stopPlaying(); };
 }
 
-/** Stops playback. */
+/**
+ * Plays a take's selection.
+ * @param {Object} t The take.
+ * @return {Promise<void>} Started.
+ */
+function playTake(t) { return playRange(t, t.start, t.end); }
+
+/** Stops playback (and opens the input again if playing paused it). */
 function stopPlaying() {
   if (!playing) return;
+  const reopen = playing.reopen;
   cancelAnimationFrame(playing.raf);
   try { playing.src.stop(); } catch (_) { /* already ended */ }
   playing = null;
-  $("play").textContent = "▶ Play";
+  $("play").textContent = "▶ play";
   wave.setHead(-1);
+  audioMode("auto");
+  if (reopen) openInput();
 }
 
 /**
@@ -450,10 +573,10 @@ let planTimer = 0;
 /** Shows the bank as it will be sent (worked out just after the page updates: it takes a moment for long takes). */
 function renderBank() {
   const ok = bank.readOk || bank.unsure;
-  $("link").textContent = bank.link ? "FM-1 connected" : "FM-1 not connected";
+  $("link").textContent = bank.link ? "fm-1 · on" : "fm-1 · off";
   $("link").classList.toggle("on", !!bank.link);
   $("connect").disabled = busy;
-  $("connect").textContent = bank.readOk ? "Read the FM-1 again" : "Connect and read the FM-1";
+  $("connect").textContent = bank.readOk ? "read the fm-1 again" : "connect and read the fm-1";
   $("bankCard").hidden = !ok;
   if (!ok) return;
   $("send").disabled = true;
@@ -471,9 +594,9 @@ function renderPlan() {
     const li = document.createElement("li"), f = Bank.facts(it, plan.chose || rate);
     if (it.isNew) li.className = "new";
     li.innerHTML = '<span class="slot"></span><div class="info"><div class="nm"></div><small></small></div>';
-    li.querySelector(".slot").textContent = `user ${i + 1}`;
+    li.querySelector(".slot").textContent = String(i + 1).padStart(2, "0");
     li.querySelector(".nm").textContent = it.name;
-    li.querySelector("small").textContent = `${f.seconds.toFixed(2)} s · ${(f.rate / 1000).toFixed(f.rate % 1000 ? 1 : 0)} kHz · ${L.noteName(it.root)}${it.loop ? " · loop" : ""}`;
+    li.querySelector("small").textContent = `${f.seconds.toFixed(2)} s · ${(f.rate / 1000).toFixed(f.rate % 1000 ? 1 : 0)} kHz · ${L.noteName(it.root)}${it.loop ? " · loop" : ""}${it.cuts ? ` · ${it.cuts.length} slices` : ""}`;
     const rm = document.createElement("button");
     rm.textContent = "✕";
     rm.setAttribute("aria-label", `Remove ${it.name}`);
@@ -490,8 +613,8 @@ function renderPlan() {
     : `${KB(used)} of ${KB(L.BANK_MAX_DATA)} used · ${bank.items.length} of ${L.BANK_N} slots` +
       (plan.chose && bank.items.some((it) => it.isNew) ? ` · new samples at ${(plan.chose / 1000).toFixed(plan.chose % 1000 ? 1 : 0)} kHz` : "");
   const inBank = bank.fset.length > 0;
-  $("factoryText").textContent = inBank ? "LOOM-8's own sounds: in the bank" : "LOOM-8's own sounds: left out";
-  $("factoryBtn").textContent = inBank ? "Leave out" : "Put back";
+  $("factoryText").textContent = inBank ? "loom-8's own sounds · in the bank" : "loom-8's own sounds · left out";
+  $("factoryBtn").textContent = inBank ? "leave out" : "put back";
   $("factoryBtn").disabled = busy;
   $("send").disabled = busy || !!plan.err || !bank.dirty;
   renderBackups();
@@ -568,13 +691,13 @@ async function renderBackups() {
   list.textContent = "";
   for (const b of [...all].reverse()) {
     const li = document.createElement("li"), when = new Date(b.when).toLocaleString();
-    li.innerHTML = '<div class="nm"></div><div class="row"></div>';
+    li.innerHTML = '<div class="nm"></div><div class="keys"></div>';
     li.querySelector(".nm").textContent = `${when} · ${b.samples} sample${b.samples === 1 ? "" : "s"}${b.factory ? " + LOOM-8's sounds" : ""}`;
     const dl = document.createElement("button");
-    dl.textContent = "Save file";
+    dl.textContent = "save file";
     dl.onclick = () => saveFile(new Blob([b.img], { type: "application/octet-stream" }), `loom8-bank-${new Date(b.when).toISOString().slice(0, 19).replace(/[:T]/g, "-")}.bin`);
     const rs = document.createElement("button");
-    rs.textContent = "Restore";
+    rs.textContent = "restore";
     rs.disabled = busy || !bank.link;
     rs.onclick = twoTaps(rs, () => run(async () => {
       const bar = $("progress");
@@ -583,10 +706,34 @@ async function renderBackups() {
       await bank.restore(b.img, (f) => { bar.value = f * 100; });
       say(`Restored: ${bank.count} sample${bank.count === 1 ? "" : "s"} on the FM-1.`);
     }));
-    li.querySelector(".row").append(dl, rs);
+    li.querySelector(".keys").append(dl, rs);
     list.append(li);
   }
 }
+
+// ---- theme -------------------------------------------------------------------------
+
+const THEMES = { auto: "◐", light: "○", dark: "●" };
+
+/**
+ * Applies a theme (auto follows the system) and remembers it.
+ * @param {string} t "auto", "light" or "dark".
+ */
+function applyTheme(t) {
+  if (t === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("theme", t); } catch (_) { /* private mode */ }
+  $("theme").textContent = THEMES[t];
+  $("theme").setAttribute("aria-label", `Theme: ${t}`);
+  $("themeColor").setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
+  wave.draw();
+}
+$("theme").onclick = () => {
+  const order = Object.keys(THEMES), now = document.documentElement.dataset.theme || "auto";
+  applyTheme(order[(order.indexOf(now) + 1) % order.length]);
+};
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => applyTheme(document.documentElement.dataset.theme || "auto"));
+applyTheme(document.documentElement.dataset.theme || "auto");
 
 // ---- start -------------------------------------------------------------------------
 

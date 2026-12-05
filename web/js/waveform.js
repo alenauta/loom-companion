@@ -8,14 +8,17 @@ export class WaveView {
    * @param {HTMLCanvasElement} canvas Where to draw.
    * @param {function(number, number): void} onChange Called with the new [start, end) while a handle moves.
    */
-  constructor(canvas, onChange) {
+  constructor(canvas, onChange, onCuts = () => {}) {
     this.canvas = canvas;
     this.onChange = onChange;
+    this.onCuts = onCuts;
     this.x = new Float32Array(0);
     this.start = 0;
     this.end = 0;
     this.head = -1;
     this.drag = null;
+    this.cuts = null;           // slice starts (absolute samples), or null
+    this.sliceMode = false;     // taps add or remove slice points instead of moving the handles
     canvas.addEventListener("pointerdown", (ev) => this.down(ev));
     canvas.addEventListener("pointermove", (ev) => this.move(ev));
     canvas.addEventListener("pointerup", () => { this.drag = null; });
@@ -29,11 +32,21 @@ export class WaveView {
    * @param {number} start Selection start.
    * @param {number} end Selection end (exclusive).
    */
-  set(x, start, end) {
+  set(x, start, end, cuts = this.cuts) {
     this.x = x;
     this.start = start;
     this.end = end;
+    this.cuts = cuts;
     this.env = null;
+    this.draw();
+  }
+
+  /**
+   * Shows slice points.
+   * @param {?number[]} cuts Slice starts (absolute samples), or null.
+   */
+  setCuts(cuts) {
+    this.cuts = cuts;
     this.draw();
   }
 
@@ -64,9 +77,29 @@ export class WaveView {
   down(ev) {
     if (!this.x.length) return;
     const s = this.sampleAt(ev);
+    if (this.sliceMode) { this.toggleCut(s); return; }
     this.drag = Math.abs(s - this.start) <= Math.abs(s - this.end) ? "start" : "end";
     this.canvas.setPointerCapture(ev.pointerId);
     this.move(ev);
+  }
+
+  /**
+   * A tap in slice mode: removes the slice point under it (not the first), else adds one there.
+   * @param {number} s The sample tapped.
+   */
+  toggleCut(s) {
+    const perPx = this.x.length / Math.max(1, this.canvas.clientWidth), near = 14 * perPx;
+    const cuts = (this.cuts || [this.start]).filter((c) => c >= this.start && c < this.end);
+    if (!cuts.length || cuts[0] !== this.start) cuts.unshift(this.start);
+    const hit = cuts.findIndex((c, i) => i > 0 && Math.abs(c - s) <= near);
+    if (hit > 0) cuts.splice(hit, 1);
+    else if (s > this.start && s < this.end && cuts.length < 32 && cuts.every((c) => Math.abs(c - s) > near)) {
+      cuts.push(s);
+      cuts.sort((a, b) => a - b);
+    } else return;
+    this.cuts = cuts.length > 1 ? cuts : null;
+    this.draw();
+    this.onCuts(this.cuts);
   }
 
   /**
@@ -101,6 +134,17 @@ export class WaveView {
     }
     g.fillStyle = css.getPropertyValue("--handle") || "#f80";
     for (const at of [this.start, this.end]) g.fillRect(xs(at) - dpr, 0, 2 * dpr, h);
+    if (this.cuts) {
+      const color = css.getPropertyValue("--slice") || "#4af";
+      g.fillStyle = color;
+      g.font = `${10 * dpr}px ui-monospace, Menlo, monospace`;
+      g.textBaseline = "top";
+      this.cuts.filter((c) => c >= this.start && c < this.end).forEach((c, i) => {
+        const px = Math.round(xs(c));
+        for (let y = 0; y < h; y += 6 * dpr) g.fillRect(px, y, dpr, 3 * dpr);
+        g.fillText(String(i + 1).padStart(2, "0"), px + 3 * dpr, 3 * dpr);
+      });
+    }
     if (this.head >= 0) {
       g.fillStyle = css.getPropertyValue("--head") || "#fff";
       g.fillRect(xs(this.head), 0, dpr, h);

@@ -13,6 +13,16 @@ export async function audioInputs() {
   return all.filter((d) => d.kind === "audioinput").map((d, i) => ({ id: d.deviceId, label: d.label || `Input ${i + 1}` }));
 }
 
+/**
+ * Asks iOS (WebKit 17+) for an audio mode: "play-and-record" to capture (it routes playback to the earpiece, as in
+ * a call), "playback" for the loudspeaker, "auto" to let the browser pick. Does nothing where it isn't offered.
+ * @param {string} type The Audio Session API type.
+ */
+export function audioMode(type) {
+  if (!navigator.audioSession) return;
+  try { navigator.audioSession.type = type; } catch (_) { /* not allowed here */ }
+}
+
 /** One open input: its level, a tape of the last seconds, and takes. */
 export class Recorder {
   /**
@@ -50,9 +60,7 @@ export class Recorder {
     this.close();
     // (iOS: a page inside an app gets the app's audio session; a playback-only one refuses capture. WebKit 17+ lets
     // the page ask for recording. Harmless where it's missing or ignored)
-    if (navigator.audioSession) {
-      try { navigator.audioSession.type = "play-and-record"; } catch (_) { /* not allowed here */ }
-    }
+    audioMode("play-and-record");
     const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
     if (deviceId) audio.deviceId = { exact: deviceId };
     this.stream = await navigator.mediaDevices.getUserMedia({ audio });
@@ -125,8 +133,6 @@ export class Recorder {
     if (this.ctx) this.ctx.close();
     this.stream = this.ctx = this.node = this.src = this.ring = this.blocks = null;
     this.channels = 0;
-    if (navigator.audioSession) {
-      try { navigator.audioSession.type = "auto"; } catch (_) { /* not allowed here */ }
-    }
+    audioMode("auto");
   }
 }

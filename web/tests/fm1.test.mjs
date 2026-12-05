@@ -2,7 +2,7 @@
 // The app's FM-1 code against a simulated FM-1 (fake-fm1.mjs), with upstream's own bank and protocol code.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Bank, L, itemOfTake } from "../js/fm1.js";
+import { Bank, L, cutsOfTake, itemOfTake } from "../js/fm1.js";
 import { makeAccess } from "./fake-fm1.mjs";
 
 const tone = (n, k, amp = 20000) => Int16Array.from({ length: n }, (_, i) => Math.round(amp * Math.sin(i * (0.01 + k * 0.003))));
@@ -111,4 +111,27 @@ test("says what doesn't fit, and keeps to 32 user slots", async () => {
   bank.remove(0);
   for (let i = 0; i < L.BANK_N; i++) bank.add(take(`s${i}`, 0.01));
   assert.throws(() => bank.add(take("one more", 0.01)), /holds 32 samples/);
+});
+
+test("a chopped take goes over as one sample with its slices, played from F3, and reads back with them", async () => {
+  const { bank } = setup();
+  await bank.read();
+  const t = take("my break", 2, 44100, { start: 4410, end: 4410 + 88200 });
+  t.cuts = [4410, 4410 + 22050, 4410 + 44100, 4410 + 66150, 100, 999999];   // (two outside the selection: dropped)
+  const it = bank.add(t);
+  assert.deepEqual(it.cuts, [0, 16384, 32768, 49152]);
+  assert.equal(it.root, L.LOOP_ROOT);
+  await bank.send(16000);
+  const back = bank.items[0];
+  assert.equal(back.name, "my break");
+  assert.deepEqual(back.cuts, [0, 16384, 32768, 49152]);
+  assert.equal(back.root, L.LOOP_ROOT);
+});
+
+test("cutsOfTake keeps the slice points LOOM-8 can store", () => {
+  assert.equal(cutsOfTake(null, 0, 100), null);
+  assert.equal(cutsOfTake([0], 0, 100), null);                           // (one slice: none)
+  assert.deepEqual(cutsOfTake([50, 0, 50], 0, 100), [0, 32768]);         // (sorted, once each)
+  assert.deepEqual(cutsOfTake([25], 0, 100), [0, 16384]);                 // (the first at 0)
+  assert.equal(cutsOfTake(Array.from({ length: 40 }, (_, i) => i * 10), 0, 400).length, 32);
 });

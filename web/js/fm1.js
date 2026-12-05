@@ -8,16 +8,35 @@ import * as L from "../vendor/fm1-loom/app/web/samples/loom_samples.js";
 export { L };
 
 /**
+ * A take's slice starts as LOOM-8 stores them: fractions of 65536 of the sample's length, the first 0, at most 32.
+ * @param {?number[]} cuts Slice starts in the take's samples (absolute), or null.
+ * @param {number} start The selection's start.
+ * @param {number} end The selection's end (exclusive).
+ * @return {?number[]} Upstream slice points, or null for none.
+ */
+export function cutsOfTake(cuts, start, end) {
+  if (!cuts || !cuts.length) return null;
+  const n = end - start;
+  const f = [...new Set(cuts.filter((c) => c >= start && c < end).map((c) => Math.round(((c - start) / n) * 65536)))]
+    .filter((v) => v >= 0 && v < 65536).sort((a, b) => a - b);
+  if (f[0] !== 0) f.unshift(0);
+  return f.length >= 2 ? f.slice(0, L.CUT_MAX) : null;
+}
+
+/**
  * A take as a new sample for the bank.
  * @param {{name: string, samples: Float32Array, sr: number, start: number, end: number, root: number, loop: boolean,
- *     bars: number}} take The take and its edits.
- * @return {Object} An upstream "new" item ({name, x, sr, loop, root, bars, rate: null}).
+ *     bars: number, cuts?: ?number[]}} take The take and its edits.
+ * @return {Object} An upstream "new" item ({name, x, sr, loop, root, bars, rate: null, cuts}). A sliced take plays
+ *     its slices from F3 up (upstream's LOOP_ROOT), as the factory breaks do.
  */
 export function itemOfTake(take) {
   const x = Float64Array.from(take.samples.subarray(take.start, take.end));
+  const cuts = cutsOfTake(take.cuts, take.start, take.end);
   return {
-    name: L.cleanName(take.name), x, sr: take.sr, loop: take.loop ? [0, x.length - 1] : null, root: take.root,
-    rootSet: true, bars: take.bars || 0, rate: null, isNew: true, takeId: take.id,
+    name: L.cleanName(take.name), x, sr: take.sr, loop: take.loop ? [0, x.length - 1] : null,
+    root: cuts ? L.LOOP_ROOT : take.root, rootSet: true, bars: take.bars || 0, rate: null, isNew: true,
+    takeId: take.id, cuts,
   };
 }
 

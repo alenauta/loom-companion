@@ -24,7 +24,12 @@ reports no USB serial number). The app finds LOOM-8 by asking every port, so the
 
 - **Record**: any audio input, with a channel picker (the FM-1's USB audio has the master on 1–2 and tracks 1–8 on
   3–10), and a running tape of the last 30 s so you can grab something after it happened.
-- **Edit**: waveform with trim handles, trim silence, root note detection, loop and bars.
+- **Edit**: waveform with trim handles, trim silence (against the take's own noise floor), root note detection, loop
+  and bars. Preview plays through the loudspeaker (on iPhone the input pauses while it plays).
+- **Chop**: auto (the hits it hears, with a sensitivity) or 4/8/16/32 even slices; edit slices by tapping the
+  waveform, tap a numbered slice to hear it. A chopped take goes to the FM-1 as one sample with its slice points (the
+  slice engine, slice 1 on F3); **split into takes** makes one take per slice instead (kits, one-shots).
+- **Look**: light, dark or auto theme (the ◐ button).
 - **FM-1**: read the sample bank, see how full it is, add takes, remove samples, leave out or put back LOOM-8's own
   sounds, pick the quality, and send. Every send saves the bank as it was on this device first (Restore puts it back).
 - **Offline**: installable from Chrome; takes and backups stay on the device (IndexedDB).

@@ -36,20 +36,107 @@ export function peak(x, from = 0, to = x.length) {
 }
 
 /**
- * Where the sound starts and ends: the first and last samples above `db` below the peak, widened by `padMs`.
+ * RMS level per hop of `hop` samples.
+ * @param {ArrayLike<number>} x Samples.
+ * @param {number} hop Samples per frame.
+ * @param {number=} from First sample.
+ * @param {number=} to One past the last sample.
+ * @return {Float32Array} One RMS value per frame.
+ */
+export function rmsFrames(x, hop, from = 0, to = x.length) {
+  const n = Math.max(0, Math.ceil((to - from) / hop)), out = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    const s = from + k * hop, e = Math.min(to, s + hop);
+    let acc = 0;
+    for (let i = s; i < e; i++) acc += x[i] * x[i];
+    out[k] = Math.sqrt(acc / Math.max(1, e - s));
+  }
+  return out;
+}
+
+/**
+ * Where the sound starts and ends, against the recording's own noise floor (a mic or a USB input is never silent):
+ * frames of 5 ms louder than 12 dB above the floor (the quietest tenth of the frames), and at least 50 dB below the
+ * peak (at most 20 dB below, so a noisy take still trims its quiet ends).
  * @param {ArrayLike<number>} x Samples.
  * @param {number} sr Sample rate in Hz.
- * @param {{db?: number, padMs?: number}=} opts Threshold below the peak in dB (default -40) and padding (default 10 ms).
+ * @param {{padMs?: number}=} opts Padding kept around the sound (default 5 ms).
  * @return {[number, number]} [start, end) in samples; the whole range when it is all silence.
  */
-export function soundBounds(x, sr, { db = -40, padMs = 10 } = {}) {
-  const p = peak(x);
-  if (!(p > 0)) return [0, x.length];
-  const thr = p * Math.pow(10, db / 20), pad = Math.round((padMs / 1000) * sr);
-  let s = 0, e = x.length;
-  while (s < x.length && Math.abs(x[s]) < thr) s++;
-  while (e > s && Math.abs(x[e - 1]) < thr) e--;
-  return [Math.max(0, s - pad), Math.min(x.length, e + pad)];
+export function soundBounds(x, sr, { padMs = 5 } = {}) {
+  const hop = Math.max(1, Math.round(0.005 * sr)), r = rmsFrames(x, hop);
+  if (!r.length) return [0, x.length];
+  let top = 0;
+  for (const v of r) if (v > top) top = v;
+  if (!(top > 0)) return [0, x.length];
+  const sorted = Float32Array.from(r).sort(), floor = sorted[Math.floor(sorted.length * 0.1)];
+  const thr = Math.min(top * Math.pow(10, -20 / 20), Math.max(floor * 4, top * Math.pow(10, -50 / 20)));
+  let s = 0, e = r.length - 1;
+  while (s < r.length && r[s] <= thr) s++;
+  while (e > s && r[e] <= thr) e--;
+  if (s >= r.length) return [0, x.length];
+  const pad = Math.round((padMs / 1000) * sr);
+  return [Math.max(0, s * hop - pad), Math.min(x.length, (e + 1) * hop + pad)];
+}
+
+/**
+ * The hits in a stretch of audio (where the energy of its rising edges jumps), for slicing breaks and drum loops.
+ * @param {ArrayLike<number>} x Samples.
+ * @param {number} sr Sample rate in Hz.
+ * @param {{from?: number, to?: number, sensitivity?: number, minGapMs?: number, max?: number}=} opts The stretch,
+ *     sensitivity 0..1 (default 0.5: higher finds softer hits), the shortest slice (default 60 ms) and the most
+ *     slices (default 32, LOOM-8's).
+ * @return {number[]} Slice starts in samples, ascending, the stretch's start first.
+ */
+export function detectOnsets(x, sr, { from = 0, to = x.length, sensitivity = 0.5, minGapMs = 60, max = 32 } = {}) {
+  const hop = Math.max(1, Math.round(0.005 * sr)), n = Math.floor((to - from) / hop);
+  if (n < 3) return [from];
+  // the energy of the first difference (it weighs the highs, where hits are), in dB, per frame
+  const l = new Float64Array(n);
+  let top = -Infinity;
+  for (let k = 0; k < n; k++) {
+    const s = from + k * hop;
+    let acc = 0;
+    for (let i = Math.max(1, s); i < s + hop; i++) { const d = x[i] - x[i - 1]; acc += d * d; }
+    l[k] = 10 * Math.log10(acc / hop + 1e-12);
+    if (l[k] > top) top = l[k];
+  }
+  // how much each frame rises over the two before it
+  const rise = new Float64Array(n);
+  for (let k = 2; k < n; k++) rise[k] = Math.max(0, l[k] - Math.max(l[k - 1], l[k - 2]));
+  // a hit: a frame rising `delta` dB over the two before it (and over its neighbourhood's usual rise), no quieter than
+  // `range` dB under the loudest frame. Sensitivity widens both: 0 = only the main hits, 1 = ghost notes too
+  const s = Math.max(0, Math.min(1, sensitivity)), delta = 10 - 6 * s, w = 10, floorDb = top - (15 + 30 * s);
+  const peaks = [];
+  for (let k = 2; k < n; k++) {
+    if (rise[k] < delta || l[k] < floorDb || rise[k] < rise[k - 1] || (k + 1 < n && rise[k] < rise[k + 1])) continue;
+    const near = [];
+    for (let j = Math.max(2, k - w); j <= Math.min(n - 1, k + w); j++) near.push(rise[j]);
+    near.sort((a, b) => a - b);
+    if (rise[k] - near[near.length >> 1] < delta) continue;
+    peaks.push({ at: from + Math.max(0, k - 1) * hop, strength: rise[k] });
+  }
+  // the shortest slice: of two hits too close, the stronger
+  const gap = Math.round((minGapMs / 1000) * sr), kept = [];
+  for (const p of peaks) {
+    const last = kept[kept.length - 1];
+    if (last && p.at - last.at < gap) { if (p.strength > last.strength) kept[kept.length - 1] = p; continue; }
+    kept.push(p);
+  }
+  let hits = kept.filter((p) => p.at - from >= gap && to - p.at >= gap);
+  if (hits.length > max - 1) hits = [...hits].sort((a, b) => b.strength - a.strength).slice(0, max - 1);
+  return [from, ...hits.map((p) => p.at).sort((a, b) => a - b)];
+}
+
+/**
+ * Even slice starts.
+ * @param {number} from The stretch's start.
+ * @param {number} to One past its end.
+ * @param {number} count How many slices.
+ * @return {number[]} Slice starts in samples, ascending.
+ */
+export function evenSlices(from, to, count) {
+  return Array.from({ length: count }, (_, k) => from + Math.floor((k * (to - from)) / count));
 }
 
 /**

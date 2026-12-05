@@ -2,7 +2,7 @@
 // node --test web/tests/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Ring, concat, detectPitch, envelope, midiFromHz, peak, pickChannel, soundBounds, wavFile } from "../js/dsp.js";
+import { Ring, concat, detectOnsets, detectPitch, envelope, evenSlices, midiFromHz, peak, pickChannel, soundBounds, wavFile } from "../js/dsp.js";
 
 const sine = (hz, sr, n, amp = 0.5) => Float32Array.from({ length: n }, (_, i) => amp * Math.sin((2 * Math.PI * hz * i) / sr));
 
@@ -14,14 +14,47 @@ test("pickChannel mixes or picks", () => {
   assert.deepEqual([...pickChannel([a, b], "9")], [0, -0.5]);            // (past the last: the last)
 });
 
-test("peak and soundBounds find the sound inside silence", () => {
+test("peak and soundBounds find the sound inside silence, and inside a noise floor", () => {
   const sr = 44100, x = new Float32Array(sr);
   x.set(sine(440, sr, 4410), 20000);
   assert.ok(Math.abs(peak(x) - 0.5) < 1e-3);
-  const [s, e] = soundBounds(x, sr, { padMs: 0 });
-  assert.ok(s >= 20000 && s < 20010, `start ${s}`);
-  assert.ok(e > 24390 && e <= 24410, `end ${e}`);
+  const hop = Math.round(0.005 * sr);
+  let [s, e] = soundBounds(x, sr, { padMs: 0 });
+  assert.ok(s <= 20000 && s > 20000 - hop, `start ${s}`);
+  assert.ok(e >= 24410 && e < 24410 + hop, `end ${e}`);
   assert.deepEqual(soundBounds(new Float32Array(100), sr), [0, 100]);
+  // what broke the first version: a real input's hiss, louder than 40 dB below the peak
+  let seed = 1;
+  const noise = () => { seed = (seed * 1103515245 + 12345) >>> 0; return (seed / 2 ** 32 - 0.5) * 0.02; };
+  const y = Float32Array.from({ length: 2 * sr }, noise);
+  for (let i = 0; i < sr / 2; i++) y[sr / 2 + i] += 0.5 * Math.sin((2 * Math.PI * 220 * i) / sr) * Math.exp((-i / sr) * 6);
+  [s, e] = soundBounds(y, sr, { padMs: 0 });
+  assert.ok(Math.abs(s - sr / 2) <= hop, `noisy start ${s}`);
+  assert.ok(e > sr / 2 + sr * 0.2 && e <= sr + hop, `noisy end ${e}`);
+});
+
+test("detectOnsets finds the hits of a drum loop", () => {
+  const sr = 44100, x = new Float32Array(sr * 2), hits = [0.1, 0.35, 0.6, 0.85, 1.1, 1.6];
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2 ** 32 - 0.5; };
+  for (let i = 0; i < x.length; i++) x[i] = 0.002 * rnd();
+  hits.forEach((t, k) => {
+    const at = Math.round(t * sr), amp = k === 4 ? 0.12 : 0.8;          // (hit 5 is soft)
+    for (let i = 0; i < sr * 0.15; i++) x[at + i] += amp * rnd() * Math.exp((-i / sr) * 40);
+  });
+  const tol = Math.round(0.012 * sr);
+  const got = detectOnsets(x, sr, { sensitivity: 0.7 });
+  assert.equal(got[0], 0);
+  assert.equal(got.length, hits.length + 1, `found ${got.map((v) => (v / sr).toFixed(3))}`);
+  hits.forEach((t, k) => assert.ok(Math.abs(got[k + 1] - t * sr) <= tol, `hit ${t}: ${got[k + 1] / sr}`));
+  const fewer = detectOnsets(x, sr, { sensitivity: 0 });
+  assert.ok(fewer.length < got.length && fewer.length >= 4, `low sensitivity: ${fewer.length}`);
+  const capped = detectOnsets(x, sr, { sensitivity: 0.7, max: 4 });
+  assert.equal(capped.length, 4);
+  const inside = detectOnsets(x, sr, { sensitivity: 0.7, from: Math.round(0.3 * sr), to: Math.round(1.0 * sr) });
+  assert.equal(inside[0], Math.round(0.3 * sr));
+  assert.equal(inside.length, 3, `${inside.map((v) => (v / sr).toFixed(3))}`);
+  assert.deepEqual(evenSlices(100, 900, 4), [100, 300, 500, 700]);
 });
 
 test("detectPitch hears notes", () => {
